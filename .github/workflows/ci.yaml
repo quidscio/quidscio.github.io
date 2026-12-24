@@ -21,5 +21,10 @@ jobs:
           ruby-version: '3.2'
           bundler: '2.6.3'
           bundler-cache: true
+      - name: Cache vnu archive
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/quidscio/vnu-jar-*.tgz
+          key: vnu-${{ hashFiles('script/validate-html') }}
       - name: Build and validate the site
         run: script/cibuild

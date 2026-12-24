@@ -1,28 +1,46 @@
-#!/usr/bin/env ruby
-# frozen_string_literal: true
+#!/bin/sh
+set -eu
 
-require "w3c_validators"
+# SHA-512 of the published vnu-jar npm archive (dist.integrity, in hex).
+version=26.12.22
+sha512=db0403776289bb1e62b6f83087e7f5b8d0fc9702c71617ce80b2fc4eb5f380ac6be1ead29d3bc9a228e9f93c969b6a6371dd73a1f8f8bc76859a3404716db9e9
+cache=${XDG_CACHE_HOME:-"$HOME/.cache"}/quidscio
+archive="vnu-jar-$version.tgz"
 
-def validator(file)
-  extension = File.extname(file)
-  if extension == ".html"
-    W3CValidators::NuValidator.new
-  elsif extension == ".css"
-    W3CValidators::CSSValidator.new
-  end
-end
+cd "$(dirname "$0")/.."
+for required in _site/index.html _site/assets/css/style.css; do
+  if [ ! -f "$required" ]; then
+    echo "Missing build output: $required" >&2
+    exit 1
+  fi
+done
 
-def validate(file)
-  puts "Checking #{file}..."
+mkdir -p "$cache"
+tmp=$(mktemp -d "$cache/vnu.XXXXXXXX")
+trap 'rm -f "$tmp/$archive" "$tmp/vnu.jar"; rmdir "$tmp"' EXIT
 
-  path = File.expand_path "../_site/#{file}", __dir__
-  results = validator(file).validate_file(path)
+package="$cache/$archive"
+if [ ! -f "$package" ]; then
+  echo "Downloading vnu $version"
+  package="$tmp/$archive"
+  curl -fsS --retry 3 --max-time 120 "https://registry.npmjs.org/vnu-jar/-/$archive" -o "$package"
+fi
 
-  return puts "Valid!" if results.errors.empty?
-
-  results.errors.each { |err| puts err }
+# Verify both downloads and cache hits before unpacking anything.
+if ! printf '%s  %s\n' "$sha512" "$package" | sha512sum --check --quiet; then
+  echo "Invalid vnu archive: $package" >&2
   exit 1
-end
+fi
+if [ "$package" != "$cache/$archive" ]; then
+  mv "$package" "$cache/$archive"
+fi
+tar -xOzf "$cache/$archive" package/build/dist/vnu.jar > "$tmp/vnu.jar"
 
-validate "index.html"
-validate File.join "assets", "css", "style.css"
+# Force the parser for each type, including files with uppercase extensions.
+echo "Checking generated HTML and CSS with vnu $version"
+status=0
+find _site -type f \( -iname '*.html' -o -iname '*.htm' \) \
+  -exec java -jar "$tmp/vnu.jar" --errors-only --verbose --html {} + || status=1
+find _site -type f -iname '*.css' \
+  -exec java -jar "$tmp/vnu.jar" --errors-only --verbose --css {} + || status=1
+exit "$status"

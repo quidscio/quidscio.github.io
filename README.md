@@ -21,7 +21,13 @@ Open the [local posts index](http://127.0.0.1:4000/posts/). On a Windows-mounted
 
 ## Validate and publish
 
-Run `script/cibuild` in WSL to build the site in production mode and run HTMLProofer, RuboCop, and W3C HTML and CSS validation. HTMLProofer checks the generated site's internal links and assets. Check important external links separately.
+Run `script/cibuild` in WSL to build the site in production mode and run HTMLProofer, RuboCop, and the [Nu Html Checker (vnu)](https://validator.github.io/validator/). HTMLProofer checks internal links and assets. Check important external links separately.
+
+`script/validate-html` runs vnu locally on every HTML and CSS file under `_site/`. Run it directly to recheck an existing build. It reports errors in both file types and fails if either check fails or the home page or main stylesheet is missing. Warnings do not fail the build.
+
+Use Java 17 or newer, curl, tar, and sha512sum. On a cache miss, the script downloads the pinned `vnu-jar` archive from npm. It verifies the SHA-512 checksum on every run, including cache hits. The default cache is `~/.cache/quidscio/` in WSL and GitHub Actions. Once cached, validation works offline. No site files are uploaded to a validation service.
+
+To upgrade vnu, update the version and checksum together in `script/validate-html`. Compare the archive's SHA-512 digest with the package's published `dist.integrity` (base64), then record the digest in hex and run the full build.
 
 Review the diff and stage only the approved posts and assets. A local commit records the change. Pushing `master` publishes it through GitHub Pages.
 
